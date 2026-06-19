@@ -1,5 +1,5 @@
 #include "opencv2/imgproc.hpp"
-#include "opencv2/imgcodecs.hpp"
+// #include "opencv2/imgcodecs.hpp"
 #include "opencv2/highgui.hpp"
 #include <iostream>
 using namespace cv;
@@ -48,27 +48,47 @@ int main( int argc, char** argv )
     addWeighted(abs_grad_x, 0.5, abs_grad_y, 0.5, 0, grad);
     imshow(window_name, grad);
     char key = (char)waitKey(0);
-    if(key == 27)
+    if(key == 27) //esc
     {
+      printf("Leaving...\n");
       return 0;
     }
-    if (key == 'k' || key == 'K')
+    if (key == 'k')
     {
       ksize = ksize < 30 ? ksize+2 : -1;
+      printf("ksize = %d\n", ksize);
     }
-    if (key == 's' || key == 'S')
+    if (key == 'K')
+    {
+      ksize = ksize > 0 ? ksize-2 : -1;
+      printf("ksize = %d\n", ksize);
+    }
+    if (key == 's') //increase scale
     {
       scale++;
+      printf("scale = %d\n", scale);
     }
-    if (key == 'd' || key == 'D')
+    if (key == 'S') //decrease scale
+    {
+      scale--;
+      printf("scale = %d\n", scale);
+    }
+    if (key == 'd') // increase delta
     {
       delta++;
+      printf("delta = %d\n", delta);
+    }
+    if (key == 'D') //decrease delta
+    {
+      delta--;
+      printf("delta = %d\n", delta);
     }
     if (key == 'r' || key == 'R')
     {
       scale =  1;
       ksize = -1;
       delta =  0;
+      printf("Reset\nscale = %d\nksize = %d\ndelta = %d\n", scale, ksize, delta);
     }
   }
   return 0;
