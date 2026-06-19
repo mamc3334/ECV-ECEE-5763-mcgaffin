@@ -40,6 +40,12 @@
 #define HRES_STR "320"
 #define VRES_STR "240"
 
+//Used for duration/frame count
+#define DURATION_BASED
+
+#define DEFAULT_FRAMES 30 //set if user doesn't pass argument
+#define DURATION_SEC 60.0f // run for one minute if not frame_based
+
 // Format is used by a number of functions, so made as a file global
 static struct v4l2_format fmt;
 
@@ -65,7 +71,7 @@ struct buffer          *buffers;
 static unsigned int     n_buffers;
 static int              out_buf;
 static int              force_format=1;
-static int              frame_count = 30;
+static int              frame_count = DEFAULT_FRAMES;
 
 static void errno_exit(const char *s)
 {
@@ -92,15 +98,18 @@ char ppm_dumpname[]="test00000000.ppm";
 static void dump_ppm(const void *p, int size, unsigned int tag, struct timespec *time)
 {
     int written, i, total, dumpfd;
-   
-    snprintf(&ppm_dumpname[4], 9, "%08d", tag);
-    strncat(&ppm_dumpname[12], ".ppm", 5);
+
+    snprintf(ppm_dumpname, sizeof(ppm_dumpname), "test%08d.ppm", tag);
+    // snprintf(&ppm_dumpname[4], 9, "%08d", tag);
+    // strncat(&ppm_dumpname[12], ".ppm", 5);
     dumpfd = open(ppm_dumpname, O_WRONLY | O_NONBLOCK | O_CREAT, 00666);
 
-    snprintf(&ppm_header[4], 11, "%010d", (int)time->tv_sec);
-    strncat(&ppm_header[14], " sec ", 5);
-    snprintf(&ppm_header[19], 11, "%010d", (int)((time->tv_nsec)/1000000));
-    strncat(&ppm_header[29], " msec \n"HRES_STR" "VRES_STR"\n255\n", 19);
+    snprintf(ppm_header, sizeof(ppm_header), "P6\n#%010d sec %010d msec \n%s %s\n255\n", 
+                (int)time->tv_sec, (int)((time->tv_nsec)/1000000), HRES_STR, VRES_STR);
+    // snprintf(&ppm_header[4], 11, "%010d", (int)time->tv_sec);
+    // strncat(&ppm_header[14], " sec ", 5);
+    // snprintf(&ppm_header[19], 11, "%010d", (int)((time->tv_nsec)/1000000));
+    // strncat(&ppm_header[29], " msec \n"HRES_STR" "VRES_STR"\n255\n", 19);
     written=write(dumpfd, ppm_header, sizeof(ppm_header));
 
     total=0;
@@ -125,14 +134,17 @@ static void dump_pgm(const void *p, int size, unsigned int tag, struct timespec 
 {
     int written, i, total, dumpfd;
    
-    snprintf(&pgm_dumpname[4], 9, "%08d", tag);
-    strncat(&pgm_dumpname[12], ".pgm", 5);
+    snprintf(pgm_dumpname, sizeof(pgm_dumpname), "test%08d.pgm", tag);
+    // snprintf(&pgm_dumpname[4], 9, "%08d", tag);
+    // strncat(&pgm_dumpname[12], ".pgm", 5);
     dumpfd = open(pgm_dumpname, O_WRONLY | O_NONBLOCK | O_CREAT, 00666);
 
-    snprintf(&pgm_header[4], 11, "%010d", (int)time->tv_sec);
-    strncat(&pgm_header[14], " sec ", 5);
-    snprintf(&pgm_header[19], 11, "%010d", (int)((time->tv_nsec)/1000000));
-    strncat(&pgm_header[29], " msec \n"HRES_STR" "VRES_STR"\n255\n", 19);
+    snprintf(ppm_header, sizeof(ppm_header), "P5\n#%010d sec %010d msec \n%s %s\n255\n", 
+                (int)time->tv_sec, (int)((time->tv_nsec)/1000000), HRES_STR, VRES_STR);
+    // snprintf(&pgm_header[4], 11, "%010d", (int)time->tv_sec);
+    // strncat(&pgm_header[14], " sec ", 5);
+    // snprintf(&pgm_header[19], 11, "%010d", (int)((time->tv_nsec)/1000000));
+    // strncat(&pgm_header[29], " msec \n"HRES_STR" "VRES_STR"\n255\n", 19);
     written=write(dumpfd, pgm_header, sizeof(pgm_header));
 
     total=0;
@@ -406,53 +418,71 @@ static void mainloop(void)
 
     count = frame_count;
 
-    while (count > 0)
+#ifdef DURATION_BASED
+    struct timespec start_time;
+    struct timespec curr_time;
+    double time_elapsed;
+
+    clock_gettime(CLOCK_MONOTONIC, &start_time); 
+#endif
+
+    for (;;)
     {
-        for (;;)
+        if (count < 0) break;
+
+#ifdef DURATION_BASED
+        clock_gettime(CLOCK_MONOTONIC, &curr_time);
+        time_elapsed = (curr_time.tv_sec - start_time.tv_sec) + 
+                        ((curr_time.tv_nsec - start_time.tv_nsec) / 1e9);
+
+        if (time_elapsed > DURATION_SEC) break;
+#endif
+
+        fd_set fds;
+        struct timeval tv;
+        int r;
+
+        FD_ZERO(&fds);
+        FD_SET(fd, &fds);
+
+        /* Timeout. */
+        tv.tv_sec = 2;
+        tv.tv_usec = 0;
+
+        r = select(fd + 1, &fds, NULL, NULL, &tv);
+
+        if (-1 == r)
         {
-            fd_set fds;
-            struct timeval tv;
-            int r;
-
-            FD_ZERO(&fds);
-            FD_SET(fd, &fds);
-
-            /* Timeout. */
-            tv.tv_sec = 2;
-            tv.tv_usec = 0;
-
-            r = select(fd + 1, &fds, NULL, NULL, &tv);
-
-            if (-1 == r)
-            {
-                if (EINTR == errno)
-                    continue;
-                errno_exit("select");
-            }
-
-            if (0 == r)
-            {
-                fprintf(stderr, "select timeout\n");
-                exit(EXIT_FAILURE);
-            }
-
-            if (read_frame())
-            {
-                if(nanosleep(&read_delay, &time_error) != 0)
-                    perror("nanosleep");
-                else
-                    printf("time_error.tv_sec=%ld, time_error.tv_nsec=%ld\n", time_error.tv_sec, time_error.tv_nsec);
-
-                count--;
-                break;
-            }
-
-            /* EAGAIN - continue select loop unless count done. */
-            if(count <= 0) break;
+            if (EINTR == errno)
+                continue;
+            errno_exit("select");
         }
 
-        if(count <= 0) break;
+        if (0 == r)
+        {
+            fprintf(stderr, "select timeout\n");
+            exit(EXIT_FAILURE);
+        }
+
+        if (read_frame())
+        {
+            if(nanosleep(&read_delay, &time_error) != 0)
+            {
+                perror("nanosleep");
+                break;
+            }
+            else
+                printf("time_error.tv_sec=%ld, time_error.tv_nsec=%ld\n", time_error.tv_sec, time_error.tv_nsec);
+#ifndef DURATION_BASED
+            count--;
+#endif
+        }
     }
+
+#ifdef DURATION_BASED
+    printf("Capture complete: %.3f seconds elapsed, %d frames captured\n", time_elapsed, framecnt);
+    printf("Calculated frame rate: %.4f fps\n", (framecnt / time_elapsed));
+#endif
 }
 
 static void stop_capturing(void)

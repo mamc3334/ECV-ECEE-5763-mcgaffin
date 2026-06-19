@@ -35,37 +35,62 @@ using namespace std;
 #define ESCAPE_KEY (27)
 #define SYSTEM_ERROR (-1)
 
+#define DURATION_BASED
+#define DURATION_SEC 60.0f //get frames for 60 seconds
+
 int main()
 {
-   VideoCapture cam0(0);
-   namedWindow("video_display");
-   char winInput;
+#ifdef DURATION_BASED
+    unsigned int framecnt=0;
+    struct timespec start_time;
+    struct timespec curr_time;
+    double time_elapsed;
+#endif
 
-   if (!cam0.isOpened())
-   {
-       exit(SYSTEM_ERROR);
-   }
+    VideoCapture cam0(0);
+    namedWindow("video_display");
+    char winInput;
 
-   cam0.set(CAP_PROP_FRAME_WIDTH, 640);
-   cam0.set(CAP_PROP_FRAME_HEIGHT, 480);
+    if (!cam0.isOpened())
+    {
+        exit(SYSTEM_ERROR);
+    }
 
-   while (1)
-   {
-      Mat frame;
-      cam0.read(frame);
-      imshow("video_display", frame);
+    cam0.set(CAP_PROP_FRAME_WIDTH, 640);
+    cam0.set(CAP_PROP_FRAME_HEIGHT, 480);
 
-      if ((winInput = waitKey(10)) == ESCAPE_KEY)
-      //if ((winInput = waitKey(0)) == ESCAPE_KEY)
-      {
-          break;
-      }
-      else if(winInput == 'n')
-      {
-	  cout << "input " << winInput << " ignored" << endl;
-      }
-      
-   }
+#ifdef DURATION_BASED
+    clock_gettime(CLOCK_MONOTONIC, &start_time); 
+#endif
 
-   destroyWindow("video_display"); 
+    while (1)
+    {
+#ifdef DURATION_BASED
+        clock_gettime(CLOCK_MONOTONIC, &curr_time);
+        time_elapsed = (curr_time.tv_sec - start_time.tv_sec) + 
+                        ((curr_time.tv_nsec - start_time.tv_nsec) / 1e9);
+
+        if (time_elapsed > DURATION_SEC) break;
+        framecnt++;
+#endif
+        Mat frame;
+        cam0.read(frame);
+        imshow("video_display", frame);
+
+        if ((winInput = waitKey(2)) == ESCAPE_KEY)
+        //if ((winInput = waitKey(0)) == ESCAPE_KEY)
+        {
+            break;
+        }
+        else if(winInput == 'n')
+        {
+            cout << "input " << winInput << " ignored" << endl;
+        }
+    }
+#ifdef DURATION_BASED
+    printf("Capture complete: %.3f seconds elapsed, %d frames captured\n", time_elapsed, framecnt);
+    printf("Calculated frame rate: %.4f fps\n", (framecnt / time_elapsed));
+#endif
+
+    destroyWindow("video_display"); 
 };
